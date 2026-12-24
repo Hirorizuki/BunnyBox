@@ -63,7 +63,7 @@
       gap: 12px;
     }
 
-    /* LOGO BUNNYBOX FINAL (Kapital, lurus, tanpa kotak, telinga kelinci V-shape di atas Y & B) */
+    /* LOGO BUNNYBOX FINAL */
     .bb-logo {
       position: relative;
       display: inline-flex;
@@ -733,7 +733,7 @@
       </div>
     </section>
 
-    <!-- WATCHLIST LOKAL (Fase 2 akan sync ke Supabase) -->
+    <!-- WATCHLIST LOKAL -->
     <section id="page-watchlist" class="page">
       <div class="section-head">
         <h2 class="section-title">Watchlist</h2>
@@ -821,6 +821,23 @@
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;');
+
+    function resolveDramaId(detailObj, epObj = null) {
+      const candidates = [
+        epObj?.dramaId,
+        epObj?.drama_id,
+        detailObj?.dramaId,
+        detailObj?.drama_id,
+        detailObj?.numericId,
+        detailObj?.id,
+      ];
+      for (const c of candidates) {
+        if (c !== undefined && c !== null && /^\d+$/.test(String(c).trim())) {
+          return String(c).trim();
+        }
+      }
+      return '';
+    }
 
     function normItem(raw) {
       return {
@@ -1023,7 +1040,7 @@
         const d = await apiFetch(`/api/detail?key=${encodeURIComponent(key)}`);
         state.currentDrama = d;
         const item = normItem(d);
-        const dramaId = pick(d, ['id', 'dramaId']);
+        const dramaId = resolveDramaId(d);
         const inList = state.watchlist.some((x) => String(x.slug || x.id) === String(item.slug || item.id));
         const episodes = d.episodes || d.episodeList || [];
 
@@ -1033,9 +1050,10 @@
             <div class="ep-grid">
               ${episodes
                 .map((ep, idx) => {
-                  const vid = pick(ep, ['vid', 'episodeVid', 'id']);
+                  const epDramaId = resolveDramaId(d, ep) || dramaId;
+                  const vid = pick(ep, ['vid', 'episodeVid', 'id', 'episodeNumber'], idx + 1);
                   const num = pick(ep, ['episodeNumber', 'number', 'ep', 'title'], idx + 1);
-                  return `<button class="ep-btn" onclick="playEpisode(this, '${esc(dramaId)}', '${esc(vid)}', '${esc(num)}')">Ep ${esc(num)}</button>`;
+                  return `<button class="ep-btn" onclick="playEpisode(this, '${esc(epDramaId)}', '${esc(vid)}', '${esc(num)}')">Ep ${esc(num)}</button>`;
                 })
                 .join('')}
             </div>
@@ -1075,8 +1093,14 @@
       const wrap = $('player-wrap');
       const qRow = $('quality-row');
       wrap.classList.add('active');
-      wrap.innerHTML = '<div style="display:grid;place-items:center;height:100%;color:#a1a1aa;font-size:13px;">Memuat stream...</div>';
       qRow.innerHTML = '';
+
+      if (!/^\d+$/.test(String(dramaId || ''))) {
+        wrap.innerHTML = `<div style="display:grid;place-items:center;height:100%;padding:16px;text-align:center;color:#fda4af;font-size:13px;">ID drama numerik tidak ditemukan untuk Ep ${esc(epLabel)}. Cek JSON <code>/api/detail</code>.</div>`;
+        return;
+      }
+
+      wrap.innerHTML = '<div style="display:grid;place-items:center;height:100%;color:#a1a1aa;font-size:13px;">Memuat stream...</div>';
 
       try {
         const play = await apiFetch(
@@ -1099,7 +1123,7 @@
         }
 
         if (!sources.length) {
-          wrap.innerHTML = `<div style="display:grid;place-items:center;height:100%;padding:16px;text-align:center;color:#a1a1aa;font-size:13px;">Tidak ada kualitas publik/gratis yang tersedia untuk Ep ${esc(epLabel)}.</div>`;
+          wrap.innerHTML = `<div style="display:grid;place-items:center;height:100%;padding:16px;text-align:center;color:#a1a1aa;font-size:13px;">Tidak ada kualitas publik/gratis untuk Ep ${esc(epLabel)}.</div>`;
           return;
         }
 
@@ -1124,9 +1148,9 @@
       const wrap = $('player-wrap');
       const isDirectVideo = /\.(mp4|webm|m3u8)(\?|$)/i.test(url);
       if (isDirectVideo) {
-        wrap.innerHTML = `<video src="${esc(url)}" controls autoplay playsinline></video>`;
+        wrap.innerHTML = `<video src="${esc(url)}" controls autoplay playsinline referrerpolicy="no-referrer"></video>`;
       } else {
-        wrap.innerHTML = `<iframe src="${esc(url)}" allowfullscreen allow="autoplay; encrypted-media; picture-in-picture"></iframe>`;
+        wrap.innerHTML = `<iframe src="${esc(url)}" allowfullscreen allow="autoplay; encrypted-media; picture-in-picture" referrerpolicy="no-referrer"></iframe>`;
       }
     }
 
