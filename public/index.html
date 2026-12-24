@@ -1120,8 +1120,28 @@
 
         setVideoSource(qRow.querySelector('.chip'), sources[0].url);
       } catch (err) {
-        wrap.innerHTML = `<div style="display:grid;place-items:center;height:100%;padding:16px;text-align:center;color:#fda4af;font-size:13px;">Gagal memuat video: ${esc(err.message)}</div>`;
+        const isVip = /langganan|vip|subscription_required/i.test(err.message);
+        wrap.innerHTML = isVip
+          ? `<div style="display:grid;place-items:center;height:100%;padding:16px;text-align:center;color:#fde68a;font-size:13px;">
+               <div>
+                 <strong style="display:block;margin-bottom:6px;">Memerlukan Langganan</strong>
+                 <span>Episode ini terkunci di sumber asli.</span>
+               </div>
+             </div>`
+          : `<div style="display:grid;place-items:center;height:100%;padding:16px;text-align:center;color:#fda4af;font-size:13px;">Gagal memuat video: ${esc(err.message)}</div>`;
       }
+    }
+
+    function isDirectVideoUrl(rawUrl) {
+      if (!rawUrl) return false;
+      if (/\.(mp4|webm|m3u8)(\?|$)/i.test(rawUrl)) return true;
+      try {
+        const parsed = new URL(rawUrl);
+        if (/\/api\/video\/?$/i.test(parsed.pathname)) return true;
+        const inner = parsed.searchParams.get('u') || '';
+        if (/\.(mp4|webm|m3u8)(\?|$)/i.test(decodeURIComponent(inner))) return true;
+      } catch (_) {}
+      return false;
     }
 
     function setVideoSource(el, url) {
@@ -1130,9 +1150,8 @@
         el.classList.add('active');
       }
       const wrap = $('player-wrap');
-      const isDirectVideo = /\.(mp4|webm|m3u8)(\?|$)/i.test(url);
-      if (isDirectVideo) {
-        wrap.innerHTML = `<video src="${esc(url)}" controls autoplay playsinline referrerpolicy="no-referrer"></video>`;
+      if (isDirectVideoUrl(url)) {
+        wrap.innerHTML = `<video src="${esc(url)}" controls autoplay playsinline preload="metadata" referrerpolicy="no-referrer"></video>`;
       } else {
         wrap.innerHTML = `<iframe src="${esc(url)}" allowfullscreen allow="autoplay; encrypted-media; picture-in-picture" referrerpolicy="no-referrer"></iframe>`;
       }
