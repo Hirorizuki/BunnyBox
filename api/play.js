@@ -10,9 +10,12 @@ export default async function handler(req, res) {
     return badRequest(res, 'Parameter "dramaId" dan "episodeVid" wajib diisi.');
   }
 
+  if (!/^\d+$/.test(dramaId)) {
+    return badRequest(res, `Parameter "dramaId" harus berupa angka (integer), diterima: "${dramaId}".`);
+  }
+
   try {
     const data = await getEpisodePlay(dramaId, episodeVid);
-    // URL playback jangan di-cache lama karena bisa memiliki masa aktif terbatas.
     return sendJson(res, data, { sMaxAge: 0 });
   } catch (err) {
     return sendError(res, err);
