@@ -224,17 +224,6 @@
       gap: 10px;
     }
 
-    .hero-desc {
-      font-size: 13px;
-      color: #d4d4d8;
-      line-height: 1.5;
-      display: -webkit-box;
-      -webkit-line-clamp: 2;
-      -webkit-box-orient: vertical;
-      overflow: hidden;
-      margin-bottom: 16px;
-    }
-
     .btn-primary {
       display: inline-flex;
       align-items: center;
@@ -364,6 +353,18 @@
       border-radius: 6px;
       background: rgba(9, 9, 11, 0.82);
       border: 1px solid rgba(255, 255, 255, 0.14);
+      color: #fff;
+    }
+
+    .card-ep {
+      position: absolute;
+      bottom: 8px;
+      right: 8px;
+      font-size: 10px;
+      font-weight: 700;
+      padding: 3px 7px;
+      border-radius: 6px;
+      background: rgba(225, 29, 72, 0.92);
       color: #fff;
     }
 
@@ -822,32 +823,19 @@
         .replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;');
 
-    function resolveDramaId(detailObj, epObj = null) {
-      const candidates = [
-        epObj?.dramaId,
-        epObj?.drama_id,
-        detailObj?.dramaId,
-        detailObj?.drama_id,
-        detailObj?.numericId,
-        detailObj?.id,
-      ];
-      for (const c of candidates) {
-        if (c !== undefined && c !== null && /^\d+$/.test(String(c).trim())) {
-          return String(c).trim();
-        }
-      }
-      return '';
-    }
-
     function normItem(raw) {
       return {
-        id: pick(raw, ['id', 'dramaId']),
-        slug: pick(raw, ['slug', 'id', 'dramaId']),
-        title: pick(raw, ['title', 'name'], 'Tanpa Judul'),
-        poster: pick(raw, ['poster', 'posterUrl', 'thumbnail', 'cover', 'image']),
-        year: pick(raw, ['year', 'releaseYear'], ''),
-        badge: pick(raw, ['status', 'type', 'totalEpisodes', 'episodeCount'], ''),
-        desc: pick(raw, ['synopsis', 'description', 'overview'], ''),
+        id: raw?.id ?? '',
+        slug: raw?.slug || String(raw?.id ?? ''),
+        title: raw?.title || 'Tanpa Judul',
+        poster: raw?.posterUrl || raw?.poster || '',
+        year: raw?.year || '',
+        tag: raw?.tag || '',
+        country: raw?.country || '',
+        platformName: raw?.platformName || '',
+        episodeCount: raw?.episodeCount ?? '',
+        viewCount: raw?.viewCount ?? '',
+        desc: raw?.synopsis || raw?.description || '',
       };
     }
 
@@ -881,17 +869,19 @@
 
       $(targetId).innerHTML = items
         .map((it) => {
-          const key = esc(it.slug || it.id);
+          const key = esc(it.slug);
           const poster = it.poster
             ? `<img class="card-poster" src="${esc(it.poster)}" alt="${esc(it.title)}" loading="lazy" />`
             : `<div class="card-poster" style="display:grid;place-items:center;color:#52525b;font-size:11px;">No Poster</div>`;
-          const badge = it.badge ? `<span class="card-badge">${esc(it.badge)}</span>` : '';
+          const badge = it.tag ? `<span class="card-badge">${esc(it.tag)}</span>` : '';
+          const ep = it.episodeCount ? `<span class="card-ep">${esc(it.episodeCount)} Ep</span>` : '';
+          const sub = [it.year, it.country].filter(Boolean).join(' • ') || it.platformName || '—';
           return `
             <article class="card" onclick="openDetail('${key}')">
-              <div class="card-poster-wrap">${poster}${badge}</div>
+              <div class="card-poster-wrap">${poster}${badge}${ep}</div>
               <div class="card-body">
                 <div class="card-title">${esc(it.title)}</div>
-                <div class="card-sub">${esc(it.year || '—')}</div>
+                <div class="card-sub">${esc(sub)}</div>
               </div>
             </article>
           `;
@@ -910,14 +900,15 @@
           ${it.poster ? `<img class="hero-bg" src="${esc(it.poster)}" alt="${esc(it.title)}" />` : ''}
           <div class="hero-overlay"></div>
           <div class="hero-content">
-            <span class="hero-badge">Populer</span>
+            <span class="hero-badge">${esc(it.platformName || 'Populer')}</span>
             <h1 class="hero-title">${esc(it.title)}</h1>
             <div class="hero-meta">
               ${it.year ? `<span>${esc(it.year)}</span>` : ''}
-              ${it.badge ? `<span>${esc(it.badge)}</span>` : ''}
+              ${it.country ? `<span>${esc(it.country)}</span>` : ''}
+              ${it.tag ? `<span>${esc(it.tag)}</span>` : ''}
+              ${it.episodeCount ? `<span>${esc(it.episodeCount)} Episode</span>` : ''}
             </div>
-            ${it.desc ? `<p class="hero-desc">${esc(it.desc)}</p>` : ''}
-            <button class="btn-primary" onclick="openDetail('${esc(it.slug || it.id)}')">Tonton &amp; Detail</button>
+            <button class="btn-primary" onclick="openDetail('${esc(it.slug)}')">Tonton &amp; Detail</button>
           </div>
         </div>
       `;
@@ -1017,7 +1008,7 @@
 
     function toggleWatchlist(raw) {
       const item = normItem(raw);
-      const idx = state.watchlist.findIndex((x) => String(x.slug || x.id) === String(item.slug || item.id));
+      const idx = state.watchlist.findIndex((x) => String(x.slug) === String(item.slug));
       if (idx >= 0) {
         state.watchlist.splice(idx, 1);
       } else {
@@ -1040,8 +1031,8 @@
         const d = await apiFetch(`/api/detail?key=${encodeURIComponent(key)}`);
         state.currentDrama = d;
         const item = normItem(d);
-        const dramaId = resolveDramaId(d);
-        const inList = state.watchlist.some((x) => String(x.slug || x.id) === String(item.slug || item.id));
+        const dramaId = String(d.id || '');
+        const inList = state.watchlist.some((x) => String(x.slug) === String(item.slug));
         const episodes = d.episodes || d.episodeList || [];
 
         const epHtml = episodes.length
@@ -1050,10 +1041,9 @@
             <div class="ep-grid">
               ${episodes
                 .map((ep, idx) => {
-                  const epDramaId = resolveDramaId(d, ep) || dramaId;
                   const vid = pick(ep, ['vid', 'episodeVid', 'id', 'episodeNumber'], idx + 1);
                   const num = pick(ep, ['episodeNumber', 'number', 'ep', 'title'], idx + 1);
-                  return `<button class="ep-btn" onclick="playEpisode(this, '${esc(epDramaId)}', '${esc(vid)}', '${esc(num)}')">Ep ${esc(num)}</button>`;
+                  return `<button class="ep-btn" onclick="playEpisode(this, '${esc(dramaId)}', '${esc(vid)}', '${esc(num)}')">Ep ${esc(num)}</button>`;
                 })
                 .join('')}
             </div>
@@ -1066,7 +1056,7 @@
             ${item.poster ? `<img class="detail-poster" src="${esc(item.poster)}" alt="${esc(item.title)}" />` : ''}
             <div>
               <div class="detail-title">${esc(item.title)}</div>
-              <div class="muted">${esc(item.year || '')} ${item.badge ? '• ' + esc(item.badge) : ''}</div>
+              <div class="muted">${[item.year, item.country, item.platformName, item.tag].filter(Boolean).map(esc).join(' • ')}</div>
               ${item.desc ? `<p class="detail-desc">${esc(item.desc)}</p>` : ''}
               <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">
                 <button id="btn-watchlist-toggle" class="btn-primary" onclick="toggleWatchlist(state.currentDrama)">${inList ? '✓ Di Watchlist' : '+ Watchlist'}</button>
@@ -1094,12 +1084,6 @@
       const qRow = $('quality-row');
       wrap.classList.add('active');
       qRow.innerHTML = '';
-
-      if (!/^\d+$/.test(String(dramaId || ''))) {
-        wrap.innerHTML = `<div style="display:grid;place-items:center;height:100%;padding:16px;text-align:center;color:#fda4af;font-size:13px;">ID drama numerik tidak ditemukan untuk Ep ${esc(epLabel)}. Cek JSON <code>/api/detail</code>.</div>`;
-        return;
-      }
-
       wrap.innerHTML = '<div style="display:grid;place-items:center;height:100%;color:#a1a1aa;font-size:13px;">Memuat stream...</div>';
 
       try {
